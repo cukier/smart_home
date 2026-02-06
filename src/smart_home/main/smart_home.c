@@ -3,6 +3,7 @@
 
 #include "comm.h"
 #include "smart_home_sys.h"
+#include "shmqtt.h"
 
 #include "nvs_flash.h"
 
@@ -26,6 +27,7 @@ void app_main(void) {
 
     if (bits & SH_WIFI_ON) {
       ESP_LOGI(TAG, "Wifi conectado");
+      sh_mqtt_task(shsys);
     } else if (bits & SH_WIFI_OFF) {
       ESP_LOGI(TAG, "Wifi desconectado");
     }
