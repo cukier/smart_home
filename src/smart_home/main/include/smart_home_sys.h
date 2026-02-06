@@ -5,10 +5,20 @@
 
 #define SH_WIFI_OFF BIT0
 #define SH_WIFI_ON BIT1
-#define SH_ALL_BITS (SH_WIFI_OFF | SH_WIFI_ON)
+#define SH_TIME_ON BIT2
+#define SH_ALL_BITS (SH_WIFI_OFF | SH_WIFI_ON | SH_TIME_ON)
+#define sh_take_semphr(X) (xSemaphoreTake(X, portMAX_DELAY) == pdTRUE)
 
 typedef struct smartHomeStr {
-  EventGroupHandle_t events;
+  struct deviceSTR {
+    char *cliente;
+    char *local;
+    char *funcao;
+  } device;
+
+  struct sysSTR {
+    EventGroupHandle_t events;
+  } sys;
 } shsys_t;
 
 #endif

@@ -19,4 +19,22 @@ config MQTT_BROKER_URI
     help
         URI for the mqtt broker.
 
+config CLIENTE
+    string "Nome do cliente"
+    default "cliente"
+    help
+        Nome do cliente.
+
+config LOCAL
+    string "Local de instalcao"
+    default "local"
+    help
+        Nome do local instalado.
+        
+config FUNCAO
+    string "Funcao do dispositivo"
+    default "funcao"
+    help
+       Funcao que o dispositivo vai sentir ou acionar. 
+
 endmenu
