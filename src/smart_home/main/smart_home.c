@@ -2,6 +2,7 @@
 #include "freertos/task.h"
 
 #include "comm.h"
+#include "shinput.h"
 #include "shmqtt.h"
 #include "shtime.h"
 #include "smart_home_sys.h"
@@ -33,6 +34,8 @@ static shsys_t *shsSysInit() {
 }
 
 void app_main(void) {
+  TaskHandle_t InputTaskHandle = NULL;
+
   const char *TAG = "smart_home";
   shsys_t *shsys = shsSysInit();
 
@@ -40,9 +43,12 @@ void app_main(void) {
 
   k_comm_init(shsys);
 
+  xTaskCreatePinnedToCore(sh_input_task, "sh_input_task", 4096, (void *)shsys,
+                          5, &InputTaskHandle, 0);
+
   for (;;) {
     EventBits_t bits = xEventGroupWaitBits(
-        shsys->sys.events, SH_ALL_BITS, pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
+        shsys->sys.events, ALL_WIFI_BITS, pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
 
     if (bits & SH_WIFI_ON) {
       ESP_LOGI(TAG, "Wifi conectado");
@@ -52,7 +58,6 @@ void app_main(void) {
       sh_mqtt_init(shsys);
     } else if (bits & SH_WIFI_OFF) {
       ESP_LOGI(TAG, "Wifi desconectado");
-      sh_mqtt_deinit();
       sh_time_deinit();
     }
 

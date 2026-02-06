@@ -38,8 +38,6 @@ static QueueHandle_t queue = NULL;
 static shsys_t *shsys;
 static SemaphoreHandle_t mqttSemphr = NULL;
 static bool isConnected = false;
-static TaskHandle_t mqttQueueTaskHandle = NULL;
-static TaskHandle_t mqttTeleTaskHandle = NULL;
 
 static const char *TAG = "shmqtt";
 static const char *TOPICS_NAME[] = {"inputs", "metrics", "telemetry",
@@ -161,7 +159,7 @@ static void kmqtt_send(const char *msg, const enum topics_t topic) {
   xSemaphoreGive(mqttSemphr);
 }
 
-void kmqtt_queue_task(void *pvParameters) {
+static void kmqtt_queue_task(void *pvParameters) {
   ESP_LOGI("kmqtt_queue_task", "Init...");
 
   for (;;) {
@@ -191,7 +189,7 @@ void kmqtt_queue_task(void *pvParameters) {
   vTaskDelete(NULL);
 }
 
-void kmqtt_tele_task(void *pvParameters) {
+static void sh_mqtt_tele_task(void *pvParameters) {
   ESP_LOGI("kmqtt_tele_task", "Init...");
 
   for (;;) {
@@ -212,7 +210,6 @@ void kmqtt_tele_task(void *pvParameters) {
         cJSON_AddNumberToObject(data, "heap size(bytes)", free_heap_size);
         cJSON_AddNumberToObject(data, "TSB(ms)", esp_log_timestamp());
         sendJson(topic_tele, data);
-        cJSON_Delete(data);
       }
     }
 
@@ -224,7 +221,38 @@ void kmqtt_tele_task(void *pvParameters) {
   vTaskDelete(NULL);
 }
 
+static void sh_mqtt_buttons_task(void *pvParameters) {
+  EventBits_t evtBitsLast = 0;
+  ESP_LOGI("sh_mqtt_buttons_task", "Init...");
+
+  for (;;) {
+    EventBits_t evtBits = xEventGroupWaitBits(
+        shsys->sys.events, ALL_INPUTS_BITS, pdFALSE, pdFALSE, (TickType_t)100);
+    if (evtBits != evtBitsLast) {
+      cJSON *data = cJSON_CreateObject();
+
+      evtBitsLast = evtBits;
+
+      if (data != NULL) {
+        cJSON_AddBoolToObject(data, "I0", evtBits & SH_I0);
+        cJSON_AddBoolToObject(data, "I1", evtBits & SH_I1);
+        cJSON_AddBoolToObject(data, "I2", evtBits & SH_I2);
+        cJSON_AddBoolToObject(data, "I3", evtBits & SH_I3);
+        sendJson(topic_inputs, data);
+      }
+    }
+
+    taskYIELD();
+  }
+
+  vTaskDelete(NULL);
+}
+
 void sh_mqtt_init(void *pvParameters) {
+  TaskHandle_t mqttQueueTaskHandle = NULL;
+  TaskHandle_t mqttTeleTaskHandle = NULL;
+  TaskHandle_t mqttButonsTaskHandle = NULL;
+
   if (client == NULL) {
     shsys = (shsys_t *)pvParameters;
     Topics = calloc(TOPICS_NR, sizeof(char *));
@@ -254,32 +282,9 @@ void sh_mqtt_init(void *pvParameters) {
 
     xTaskCreatePinnedToCore(kmqtt_queue_task, "kmqtt_queue_task", 2048,
                             pvParameters, 5, &mqttQueueTaskHandle, 1);
-    xTaskCreatePinnedToCore(kmqtt_tele_task, "kmqtt_tele_task", 2048,
+    xTaskCreatePinnedToCore(sh_mqtt_tele_task, "kmqtt_tele_task", 2048,
                             pvParameters, 5, &mqttTeleTaskHandle, 1);
-  }
-}
-
-void sh_mqtt_deinit() {
-  if (client != NULL) {
-    esp_mqtt_client_stop(client);
-    esp_mqtt_client_destroy(client);
-    client = NULL;
-
-    for (int i = 0; i < TOPICS_NR; ++i)
-      free(Topics[i]);
-
-    free(Topics);
-    Topics = NULL;
-    vQueueDelete(queue);
-    queue = NULL;
-    vSemaphoreDelete(mqttSemphr);
-    mqttSemphr = NULL;
-    isConnected = false;
-    vTaskSuspend(mqttQueueTaskHandle);
-    vTaskDelete(mqttQueueTaskHandle);
-    mqttQueueTaskHandle = NULL;
-    vTaskSuspend(mqttTeleTaskHandle);
-    vTaskDelete(mqttTeleTaskHandle);
-    mqttTeleTaskHandle = NULL;
+    xTaskCreatePinnedToCore(sh_mqtt_buttons_task, "sh_mqtt_buttons_task", 2048,
+                            pvParameters, 5, &mqttButonsTaskHandle, 1);
   }
 }
