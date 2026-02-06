@@ -1,0 +1,18 @@
+menu "KB Configuration"
+
+config WIFI_SSID
+    depends on !EXAMPLE_WIFI_SSID_PWD_FROM_STDIN
+    string "WiFi SSID"
+    default "myssid"
+    help
+        SSID (network name) for the example to connect to.
+
+config WIFI_PASSWORD
+    depends on !EXAMPLE_WIFI_SSID_PWD_FROM_STDIN
+    string "WiFi Password"
+    default "mypassword"
+    help
+        WiFi password (WPA or WPA2) for the example to use.
+        Can be left blank if the network has no security set.
+
+endmenu
