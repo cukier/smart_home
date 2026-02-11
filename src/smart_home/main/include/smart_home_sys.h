@@ -18,6 +18,15 @@
 
 #define sh_take_semphr(X) (xSemaphoreTake(X, portMAX_DELAY) == pdTRUE)
 
+#define CLIENTE_KEY "cliente"
+#define LOCAL_KEY "local"
+#define FUNCAO_KEY "funcao"
+#define DEVICE_KEY "Device"
+#define SSID_KEY "ssid"
+#define PASS_KEY "pass"
+#define BRKER_KEY "broker"
+#define CONN_KEY "Communication"
+
 typedef struct smartHomeStr {
   struct deviceSTR {
     char *cliente;
@@ -28,6 +37,12 @@ typedef struct smartHomeStr {
   struct sysSTR {
     EventGroupHandle_t events;
   } sys;
+
+  struct connSTR {
+    char *ssid;
+    char *pass;
+    char *broker;
+  } comm;
 } shsys_t;
 
 #endif

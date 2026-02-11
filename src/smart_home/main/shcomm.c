@@ -19,7 +19,7 @@ static const char *TAG = "wifi";
 
 static EventGroupHandle_t events = NULL;
 
-static void k_wifi_event_handler(void *arg, esp_event_base_t event_base,
+static void sh_wifi_event_handler(void *arg, esp_event_base_t event_base,
                                  int32_t event_id, void *event_data) {
   if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
     esp_wifi_connect();
@@ -36,12 +36,12 @@ static void k_wifi_event_handler(void *arg, esp_event_base_t event_base,
   }
 }
 
-void k_comm_deinit() {
+void shCommDeinit() {
   ESP_ERROR_CHECK(esp_wifi_stop());
   ESP_ERROR_CHECK(esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID,
-                                               &k_wifi_event_handler));
+                                               &sh_wifi_event_handler));
   ESP_ERROR_CHECK(esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                               &k_wifi_event_handler));
+                                               &sh_wifi_event_handler));
   esp_netif_destroy_default_wifi(netif);
   ESP_ERROR_CHECK(esp_wifi_deinit());
 
@@ -54,7 +54,7 @@ void k_comm_deinit() {
   ESP_LOGI(TAG, "Deinit...");
 }
 
-void k_comm_init(void *pvParameters) {
+void shCommInit(void *pvParameters) {
   events = ((shsys_t *)pvParameters)->sys.events;
 
   ESP_ERROR_CHECK(esp_netif_init());
@@ -68,10 +68,10 @@ void k_comm_init(void *pvParameters) {
   esp_event_handler_instance_t instance_any_id;
   esp_event_handler_instance_t instance_got_ip;
   ESP_ERROR_CHECK(esp_event_handler_instance_register(
-      WIFI_EVENT, ESP_EVENT_ANY_ID, &k_wifi_event_handler, NULL,
+      WIFI_EVENT, ESP_EVENT_ANY_ID, &sh_wifi_event_handler, NULL,
       &instance_any_id));
   ESP_ERROR_CHECK(esp_event_handler_instance_register(
-      IP_EVENT, IP_EVENT_STA_GOT_IP, &k_wifi_event_handler, NULL,
+      IP_EVENT, IP_EVENT_STA_GOT_IP, &sh_wifi_event_handler, NULL,
       &instance_got_ip));
 
   wifi_config_t wifi_config = {
