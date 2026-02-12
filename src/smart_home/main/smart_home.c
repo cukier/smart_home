@@ -4,6 +4,7 @@
 #include "shcomm.h"
 #include "shinput.h"
 #include "shmqtt.h"
+#include "shsoftsta.h"
 #include "shtime.h"
 #include "smart_home_sys.h"
 
@@ -106,6 +107,8 @@ static shsys_t *shSysInit() {
 
   shsys->sys.events = xEventGroupCreate();
   configASSERT(shsys->sys.events != NULL);
+  shsys->sys.semphr = xSemaphoreCreateMutex();
+  configASSERT(shsys->sys.semphr != NULL);
 
   shsys->device.cliente = (char *)calloc(512, sizeof(char));
   configASSERT(shsys->device.cliente != NULL);
@@ -147,6 +150,7 @@ static char *shToJson(const shsys_t *sys) {
   cJSON_AddStringToObject(comm, SSID_KEY, sys->comm.ssid);
   cJSON_AddStringToObject(comm, PASS_KEY, sys->comm.pass);
   cJSON_AddStringToObject(comm, BRKER_KEY, sys->comm.broker);
+  cJSON_AddItemToObject(root, COMM_KEY, comm);
 
   char *ret = cJSON_PrintUnformatted(root);
 
@@ -172,7 +176,7 @@ static shsys_t *shLoadSystem() {
   cJSON *cli = cJSON_GetObjectItem(dev, CLIENTE_KEY);
   cJSON *loc = cJSON_GetObjectItem(dev, LOCAL_KEY);
   cJSON *fun = cJSON_GetObjectItem(dev, FUNCAO_KEY);
-  cJSON *com = cJSON_GetObjectItem(root, CONN_KEY);
+  cJSON *com = cJSON_GetObjectItem(root, COMM_KEY);
   cJSON *ssid = cJSON_GetObjectItem(com, SSID_KEY);
   cJSON *pass = cJSON_GetObjectItem(com, PASS_KEY);
   cJSON *broker = cJSON_GetObjectItem(com, BRKER_KEY);
@@ -199,6 +203,21 @@ static shsys_t *shLoadSystem() {
   return ret;
 }
 
+static esp_err_t shSaveSys(const shsys_t *sys) {
+  if (sys == NULL)
+    return ESP_FAIL;
+
+  char *new = shToJson(sys);
+
+  if (sys == NULL)
+    return ESP_FAIL;
+
+  shSaveFile(new);
+  free(new);
+
+  return ESP_OK;
+}
+
 void app_main(void) {
   TaskHandle_t InputTaskHandle = NULL;
 
@@ -208,21 +227,17 @@ void app_main(void) {
   shsys_t *shsys = shLoadSystem();
 
   if (shsys == NULL) {
-    char *new = NULL;
-
     shsys = shSysInit();
-    new = shToJson(shsys);
-    shSaveFile(new);
-    free(new);
+    shSaveSys(shsys);
+  } else {
+    char *loaded = shToJson(shsys);
+
+    ESP_LOGI(TAG, "Loaded:\n%s", loaded);
+    free(loaded);
   }
 
-  char *loaded = shToJson(shsys);
-
-  ESP_LOGI(TAG, "Loaede:\n%s", loaded);
-  free(loaded);
-
   if (strcmp(shsys->comm.ssid, SSID_KEY) == 0) {
-
+    shSoftStaTask(shsys);
   } else {
     shCommInit(shsys);
   }
@@ -230,8 +245,10 @@ void app_main(void) {
   xTaskCreatePinnedToCore(sh_input_task, "sh_input_task", 4096, (void *)shsys,
                           5, &InputTaskHandle, 0);
 
+  ESP_LOGI(TAG, "Init...");
+
   for (;;) {
-    EventBits_t bits = xEventGroupWaitBits(shsys->sys.events, ALL_WIFI_BITS,
+    EventBits_t bits = xEventGroupWaitBits(shsys->sys.events, (ALL_WIFI_BITS),
                                            pdTRUE, pdFALSE, (TickType_t)100);
 
     if (bits & SH_WIFI_ON) {
@@ -243,6 +260,17 @@ void app_main(void) {
     } else if (bits & SH_WIFI_OFF) {
       ESP_LOGI(TAG, "Wifi desconectado");
       sh_time_deinit();
+    } else if (bits & SH_SAVE_BIT) {
+      ESP_LOGI(TAG, "Salvando systema");
+      shsys_t _sys = {0};
+
+      if (shTakeSemphr(shsys->sys.semphr)) {
+        memcpy(&_sys, shsys, sizeof(shsys_t));
+        xSemaphoreGive(shsys->sys.semphr);
+      }
+
+      shSaveSys(&_sys);
+      esp_restart();
     }
 
     taskYIELD();

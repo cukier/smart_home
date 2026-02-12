@@ -1,4 +1,5 @@
 idf_component_register(SRCS
+  "shsoftsta.c"
   "shinput.c"
   "shtime.c"
   "shcomm.c"
