@@ -229,11 +229,6 @@ void app_main(void) {
   if (shsys == NULL) {
     shsys = shSysInit();
     shSaveSys(shsys);
-  } else {
-    char *loaded = shToJson(shsys);
-
-    ESP_LOGI(TAG, "Loaded:\n%s", loaded);
-    free(loaded);
   }
 
   if (strcmp(shsys->comm.ssid, SSID_KEY) == 0) {
