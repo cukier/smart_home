@@ -14,7 +14,7 @@
 #include "smart_home_sys.h"
 
 #define TOPICS_NR (6)
-#define BASE_TOPIC "/clientes/%s/oficinas/%s/elevadores/%s/%s"
+#define BASE_TOPIC "/smart_home/%s/%s"
 #define WAIT_TIME_1_MIN (60000)
 
 enum topics_t {
@@ -91,13 +91,12 @@ static char *getTopic(shsys_t *root, const enum topics_t topic) {
   if (root == NULL)
     return NULL;
 
-  size_t topicSize = strlen(BASE_TOPIC) + strlen(TOPICS_NAME[topic]) +
-                     strlen(root->device.cliente) + strlen(root->device.local) +
-                     strlen(root->device.funcao) - 7;
-  char *ret = calloc(topicSize, sizeof(char));
+  size_t topicSize = strlen(TOPICS_NAME[topic]) + 55;
+  // ESP_LOGI(TAG, "topic size %d", topicSize);
+  // vTaskDelay(pdMS_TO_TICKS(1000));
+  char *ret = (char *)calloc(topicSize, sizeof(char));
 
-  sprintf(ret, BASE_TOPIC, root->device.cliente, root->device.local,
-          root->device.funcao, TOPICS_NAME[topic]);
+  sprintf(ret, BASE_TOPIC, root->device.uuid, TOPICS_NAME[topic]);
 
   return ret;
 }
@@ -257,10 +256,13 @@ void sh_mqtt_init(void *pvParameters) {
     shsys = (shsys_t *)pvParameters;
     Topics = calloc(TOPICS_NR, sizeof(char *));
 
-    for (int i = 0; i < TOPICS_NR; ++i) {
-      Topics[i] = getTopic(shsys, (enum topics_t)i);
-    }
+    if (shTakeSemphr(shsys->sys.semphr)) {
+      for (int i = 0; i < TOPICS_NR; ++i) {
+        Topics[i] = getTopic(shsys, (enum topics_t)i);
+      }
 
+      xSemaphoreGive(shsys->sys.semphr);
+    }
     queue = xQueueCreate(100, sizeof(queue_mqtt_t));
     configASSERT(queue != NULL);
 

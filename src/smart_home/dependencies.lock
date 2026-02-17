@@ -33,11 +33,22 @@ dependencies:
     source:
       type: idf
     version: 6.1.0
+  k0i05/esp_uuid:
+    component_hash: 2290fe6c7a8246cfa65bcea95a62f53fe0d2d17a671ccfa3dce5d820ec8622ee
+    dependencies:
+    - name: idf
+      require: private
+      version: '>5.3.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.2.7
 direct_dependencies:
 - espressif/cjson
 - espressif/mdns
 - espressif/mqtt
 - idf
-manifest_hash: ed47b230418a9f5e3cd10667d65eb151659faeeee9d57d56580894693279e942
+- k0i05/esp_uuid
+manifest_hash: 4d177f15b27b9f8be4862a230f393b9ec8dd85bc21202fae7f7ab550aa2992f1
 target: esp32
 version: 2.0.0

@@ -4,7 +4,6 @@
 #include "shcomm.h"
 #include "shinput.h"
 #include "shmqtt.h"
-#include "shsoftsta.h"
 #include "shtime.h"
 #include "smart_home_sys.h"
 
@@ -12,6 +11,8 @@
 
 #include "esp_log.h"
 #include "esp_spiffs.h"
+
+#include "uuid.h"
 
 #include <cJSON.h>
 #include <string.h>
@@ -110,15 +111,6 @@ static shsys_t *shSysInit() {
   shsys->sys.semphr = xSemaphoreCreateMutex();
   configASSERT(shsys->sys.semphr != NULL);
 
-  shsys->device.cliente = (char *)calloc(512, sizeof(char));
-  configASSERT(shsys->device.cliente != NULL);
-  strcpy(shsys->device.cliente, CONFIG_CLIENTE);
-  shsys->device.funcao = (char *)calloc(512, sizeof(char));
-  configASSERT(shsys->device.funcao != NULL);
-  strcpy(shsys->device.funcao, CONFIG_FUNCAO);
-  shsys->device.local = (char *)calloc(512, sizeof(char));
-  configASSERT(shsys->device.local != NULL);
-  strcpy(shsys->device.local, CONFIG_LOCAL);
   shsys->comm.ssid = (char *)calloc(128, sizeof(char));
   configASSERT(shsys->comm.ssid != NULL);
   strcpy(shsys->comm.ssid, SSID_KEY);
@@ -127,7 +119,10 @@ static shsys_t *shSysInit() {
   strcpy(shsys->comm.pass, PASS_KEY);
   shsys->comm.broker = (char *)calloc(128, sizeof(char));
   configASSERT(shsys->comm.broker != NULL);
-  strcpy(shsys->comm.broker, BRKER_KEY);
+  strcpy(shsys->comm.broker, BROKER_KEY);
+  shsys->comm.ip = (char *)calloc(20, sizeof(char));
+  configASSERT(shsys->comm.ip != NULL);
+  strcpy(shsys->comm.ip, IP_KEY);
 
   return shsys;
 }
@@ -143,13 +138,11 @@ static char *shToJson(const shsys_t *sys) {
   if ((root == NULL) || (dev == NULL) || (comm == NULL))
     return NULL;
 
-  cJSON_AddStringToObject(dev, CLIENTE_KEY, sys->device.cliente);
-  cJSON_AddStringToObject(dev, LOCAL_KEY, sys->device.local);
-  cJSON_AddStringToObject(dev, FUNCAO_KEY, sys->device.funcao);
+  cJSON_AddStringToObject(dev, UUID_KEY, sys->device.uuid);
   cJSON_AddItemToObject(root, DEVICE_KEY, dev);
   cJSON_AddStringToObject(comm, SSID_KEY, sys->comm.ssid);
   cJSON_AddStringToObject(comm, PASS_KEY, sys->comm.pass);
-  cJSON_AddStringToObject(comm, BRKER_KEY, sys->comm.broker);
+  cJSON_AddStringToObject(comm, BROKER_KEY, sys->comm.broker);
   cJSON_AddItemToObject(root, COMM_KEY, comm);
 
   char *ret = cJSON_PrintUnformatted(root);
@@ -173,31 +166,27 @@ static shsys_t *shLoadSystem() {
     return NULL;
 
   cJSON *dev = cJSON_GetObjectItem(root, DEVICE_KEY);
-  cJSON *cli = cJSON_GetObjectItem(dev, CLIENTE_KEY);
-  cJSON *loc = cJSON_GetObjectItem(dev, LOCAL_KEY);
-  cJSON *fun = cJSON_GetObjectItem(dev, FUNCAO_KEY);
+  cJSON *uuid = cJSON_GetObjectItem(dev, UUID_KEY);
   cJSON *com = cJSON_GetObjectItem(root, COMM_KEY);
   cJSON *ssid = cJSON_GetObjectItem(com, SSID_KEY);
   cJSON *pass = cJSON_GetObjectItem(com, PASS_KEY);
-  cJSON *broker = cJSON_GetObjectItem(com, BRKER_KEY);
+  cJSON *broker = cJSON_GetObjectItem(com, BROKER_KEY);
 
   bool ok = true;
 
-  ok &= (cli != NULL) && (cJSON_IsString(cli));
-  ok &= (loc != NULL) && (cJSON_IsString(loc));
-  ok &= (fun != NULL) && (cJSON_IsString(fun));
+  ok &= (uuid != NULL) && (cJSON_IsString(uuid));
   ok &= (ssid != NULL) && (cJSON_IsString(ssid));
   ok &= (pass != NULL) && (cJSON_IsString(pass));
   ok &= (broker != NULL) && (cJSON_IsString(broker));
 
   if (ok) {
     ret = shSysInit();
-    strcpy(ret->device.cliente, cli->valuestring);
-    strcpy(ret->device.local, loc->valuestring);
-    strcpy(ret->device.funcao, fun->valuestring);
     strcpy(ret->comm.ssid, ssid->valuestring);
     strcpy(ret->comm.pass, pass->valuestring);
     strcpy(ret->comm.broker, broker->valuestring);
+    ret->device.uuid = (char *)calloc(50, sizeof(char));
+    configASSERT(ret->device.uuid != NULL);
+    strcpy((char *)ret->device.uuid, uuid->valuestring);
   }
 
   return ret;
@@ -218,6 +207,20 @@ static esp_err_t shSaveSys(const shsys_t *sys) {
   return ESP_OK;
 }
 
+const char *shGenerateUuid() {
+  ESP_LOGI(TAG, "Generating UUID...");
+
+  uint32_t seed1 = random();
+  uint32_t seed2 = random();
+
+  uuid_init();
+  uuid_set_mode(UUID_MODE_RANDOM);
+  uuid_seed(seed1, seed2);
+  uuid_set_mode(UUID_MODE_VARIANT4);
+
+  return uuid_generate();
+}
+
 void app_main(void) {
   TaskHandle_t InputTaskHandle = NULL;
 
@@ -228,14 +231,17 @@ void app_main(void) {
 
   if (shsys == NULL) {
     shsys = shSysInit();
+    shsys->device.uuid = shGenerateUuid();
     shSaveSys(shsys);
   }
 
-  if (strcmp(shsys->comm.ssid, SSID_KEY) == 0) {
-    shSoftStaTask(shsys);
-  } else {
-    shCommInit(shsys);
+  if (sh_take_semphr(shsys->sys.semphr)) {
+    shsys->comm.wifiType =
+        (strcmp(shsys->comm.ssid, SSID_KEY) == 0) ? sh_ap_mode : sh_sta_mode;
+    xSemaphoreGive(shsys->sys.semphr);
   }
+
+  sh_comm_init((void *)shsys);
 
   xTaskCreatePinnedToCore(sh_input_task, "sh_input_task", 4096, (void *)shsys,
                           5, &InputTaskHandle, 0);
@@ -243,8 +249,9 @@ void app_main(void) {
   ESP_LOGI(TAG, "Init...");
 
   for (;;) {
-    EventBits_t bits = xEventGroupWaitBits(shsys->sys.events, (ALL_WIFI_BITS),
-                                           pdTRUE, pdFALSE, (TickType_t)100);
+    EventBits_t bits =
+        xEventGroupWaitBits(shsys->sys.events, (ALL_WIFI_BITS | SH_SAVE_BIT),
+                            pdTRUE, pdFALSE, (TickType_t)100);
 
     if (bits & SH_WIFI_ON) {
       ESP_LOGI(TAG, "Wifi conectado");
