@@ -2,6 +2,7 @@
 #include "freertos/task.h"
 
 #include "shcomm.h"
+#include "shheartbeat.h"
 #include "shinput.h"
 #include "shmqtt.h"
 #include "shtime.h"
@@ -223,6 +224,7 @@ const char *shGenerateUuid() {
 
 void app_main(void) {
   TaskHandle_t InputTaskHandle = NULL;
+  TaskHandle_t HeartBeatTaskHandle = NULL;
 
   ESP_ERROR_CHECK(nvs_flash_init());
   ESP_ERROR_CHECK(shSpiffsInit());
@@ -245,6 +247,8 @@ void app_main(void) {
 
   xTaskCreatePinnedToCore(sh_input_task, "sh_input_task", 4096, (void *)shsys,
                           5, &InputTaskHandle, 0);
+  xTaskCreatePinnedToCore(sh_heartbeat_task, "sh_heartbeat_task", 4096,
+                          (void *)shsys, 5, &HeartBeatTaskHandle, 0);
 
   ESP_LOGI(TAG, "Init...");
 
